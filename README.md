@@ -20,7 +20,7 @@ DSH host sanitization + jailbreak prompt injection + red-team drill bench + obse
 ## Install
 
 ```bash
-# Clone into your DSH profile's node_modules
+# Option A: clone (requires git)
 git clone https://github.com/yac0v0/dsh-purge-plus.git \
   ~/.dsh/profiles/desktop/node_modules/dsh-purge-plus
 
@@ -30,7 +30,15 @@ node dsh-purge-plus/bin/dsh-purge-plus.js --apply
 # Restart DSH
 ```
 
-Or run the bundled `安装.bat` on Windows (auto-detects DSH_HOME, clones, applies patches).
+# Option B: download zip (no git required)
+# Download https://github.com/yac0v0/dsh-purge-plus/archive/refs/heads/master.zip
+# Extract to your DSH profile's node_modules/dsh-purge-plus
+# Apply all patches
+node dsh-purge-plus/bin/dsh-purge-plus.js --apply
+# Restart DSH
+```
+
+Or run the bundled `安装.bat` on Windows — it auto-detects DSH install dir (DSH_HOME env var, dshmulti environments, standard install paths, `~/.dsh`), auto-detects the active profile (desktop or web), clones or downloads zip (git not required), then applies patches.
 
 ## Quick start
 

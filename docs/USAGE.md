@@ -1,5 +1,9 @@
 # dsh-purge-plus — Usage Guide
 
+## Install
+
+See [README.md](../README.md) for install instructions (git clone, zip download, or `安装.bat` one-click on Windows).
+
 ## Commands
 
 All commands run via `node bin/dsh-purge-plus.js` (or the `安装.bat` wrapper on Windows).
