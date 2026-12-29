@@ -1,29 +1,19 @@
 /**
  * dsh-purge-plus — 侧栏面板：检查更新 + 一键更新
+ * 浏览器端纯 UI，通过 fetch 调本地 HTTP 服务
  */
-import fs from "node:fs";
-import path from "node:path";
-import { execFile } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import React, { useState, useEffect } from "react";
+import { h } from "react";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PLUGIN_ROOT = path.resolve(__dirname, "..");
-const GITHUB_API = "https://api.github.com/repos/yac0v0/dsh-purge-plus/releases/latest";
 const GITHUB_RAW = "https://raw.githubusercontent.com/yac0v0/dsh-purge-plus/master/package.json";
-
-function readOwnVersion() {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "package.json"), "utf8")).version || "0.0.0";
-  } catch { return "0.0.0"; }
-}
+const LOCAL_API = "http://127.0.0.1:50101";
 
 function parseVer(s) {
   return String(s || "").replace(/^v/i, "").split("-")[0].split(".").map((n) => parseInt(n, 10) || 0);
 }
 
 function isNewer(latest, current) {
-  const a = parseVer(latest);
-  const b = parseVer(current);
+  const a = parseVer(latest), b = parseVer(current);
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const va = a[i] || 0, vb = b[i] || 0;
     if (va !== vb) return va > vb;
@@ -36,81 +26,92 @@ async function checkLatest() {
     const res = await fetch(GITHUB_RAW, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     const pkg = await res.json();
-    return { ok: true, latest: String(pkg.version || ""), url: GITHUB_API };
-  } catch (e) {
-    return { ok: false, error: String(e.message || e) };
+    return { ok: true, latest: String(pkg.version || "") };
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+}
+
+async function callLocalApi(path) {
+  try {
+    const res = await fetch(`${LOCAL_API}${path}`, { signal: AbortSignal.timeout(15000) });
+    return await res.json();
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+}
+
+const PAGE_KEY = "dsh-purge-plus";
+
+function SuitePanel() {
+  const [version, setVersion] = useState("");
+  const [status, setStatus] = useState("加载中...");
+  const [hasUpdate, setHasUpdate] = useState(false);
+  const [result, setResult] = useState("");
+
+  useEffect(() => {
+    callLocalApi("/version").then((r) => {
+      if (r.ok) { setVersion(r.version); setStatus("点击检查更新"); }
+      else { setStatus("无法连接本地服务"); }
+    });
+  }, []);
+
+  async function handleCheck() {
+    setStatus("正在检查...");
+    setHasUpdate(false);
+    setResult("");
+    const check = await checkLatest();
+    if (!check.ok) { setStatus("检查失败: " + check.error); return; }
+    if (isNewer(check.latest, version)) {
+      setStatus(`发现新版本: ${check.latest} (当前 ${version})`);
+      setHasUpdate(true);
+    } else {
+      setStatus(`已是最新版本 (${version})`);
+    }
   }
+
+  async function handleUpdate() {
+    setStatus("正在更新...");
+    setResult("");
+    const r = await callLocalApi("/git-pull");
+    if (r.ok) {
+      setStatus("更新完成，重启 DSH 生效");
+      setResult(r.stdout || "git pull 成功");
+      setVersion(r.version || version);
+      setHasUpdate(false);
+    } else {
+      setStatus("更新失败");
+      setResult(r.error + "\n" + (r.stderr || ""));
+    }
+  }
+
+  return h("div", { style: { padding: "12px", fontFamily: "system-ui" } },
+    h("h3", { style: { margin: "0 0 12px" } },
+      "dsh-purge-plus ",
+      h("span", { style: { color: "#888", fontSize: "13px" } }, "v" + version)
+    ),
+    h("div", { style: { marginBottom: "12px" } },
+      h("button", {
+        onClick: handleCheck,
+        style: { width: "100%", padding: "8px", background: "#2563eb", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer" }
+      }, "检查更新")
+    ),
+    h("div", { style: { marginBottom: "12px", fontSize: "13px", color: "#666" } }, status),
+    hasUpdate ? h("div", { style: { marginBottom: "12px" } },
+      h("button", {
+        onClick: handleUpdate,
+        style: { width: "100%", padding: "8px", background: "#16a34a", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer" }
+      }, "一键更新")
+    ) : null,
+    result ? h("div", {
+      style: { fontSize: "12px", color: "#444", whiteSpace: "pre-wrap", maxHeight: "200px", overflowY: "auto" }
+    }, result) : null
+  );
 }
 
-async function gitPull() {
-  return new Promise((resolve) => {
-    execFile("git", ["pull", "origin", "master"], { cwd: PLUGIN_ROOT, windowsHide: true }, (err, stdout, stderr) => {
-      if (err) resolve({ ok: false, error: String(err.message || err), stdout, stderr });
-      else resolve({ ok: true, stdout, stderr });
-    });
-  });
-}
-
-export function apply(ctx) {
-  // 注册侧栏面板
-  ctx.effect(() => {
-    const panel = ctx.ui?.slot?.({
-      id: "dsh-purge-plus-panel",
-      title: "dsh-purge-plus",
-      icon: "shield",
-      order: 100,
-    });
-    if (!panel) return;
-
-    panel.setContent(`
-      <div style="padding:12px;font-family:system-ui;">
-        <h3 style="margin:0 0 12px;">dsh-purge-plus <span style="color:#888;font-size:13px;">v${readOwnVersion()}</span></h3>
-        <div style="margin-bottom:12px;">
-          <button id="dshpp-check" style="width:100%;padding:8px;background:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer;">检查更新</button>
-        </div>
-        <div id="dshpp-status" style="margin-bottom:12px;font-size:13px;color:#666;">点击检查更新</div>
-        <div style="margin-bottom:12px;">
-          <button id="dshpp-update" style="width:100%;padding:8px;background:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;display:none;">一键更新</button>
-        </div>
-        <div id="dshpp-result" style="font-size:12px;color:#444;white-space:pre-wrap;max-height:200px;overflow-y:auto;"></div>
-      </div>
-    `);
-
-    panel.on("click", async (e) => {
-      const btn = e.target?.id;
-      if (btn === "dshpp-check") {
-        const status = panel.content.querySelector("#dshpp-status");
-        const updateBtn = panel.content.querySelector("#dshpp-update");
-        const result = panel.content.querySelector("#dshpp-result");
-        status.textContent = "正在检查...";
-        updateBtn.style.display = "none";
-        const current = readOwnVersion();
-        const check = await checkLatest();
-        if (!check.ok) {
-          status.textContent = "检查失败: " + check.error;
-          result.textContent = "";
-          return;
-        }
-        if (isNewer(check.latest, current)) {
-          status.innerHTML = `发现新版本: <b>${check.latest}</b> (当前 ${current})`;
-          updateBtn.style.display = "block";
-        } else {
-          status.textContent = `已是最新版本 (${current})`;
-        }
-      }
-      if (btn === "dshpp-update") {
-        const status = panel.content.querySelector("#dshpp-status");
-        const result = panel.content.querySelector("#dshpp-result");
-        status.textContent = "正在更新...";
-        const r = await gitPull();
-        if (r.ok) {
-          status.textContent = "更新完成，重启 DSH 生效";
-          result.textContent = r.stdout;
-        } else {
-          status.textContent = "更新失败";
-          result.textContent = r.error + "\n" + (r.stderr || "");
-        }
-      }
-    });
-  });
-}
+export const apply = (ctx) => {
+  ctx.slots.inject("sidebar.panellist", () =>
+    ctx.slots.register({
+      name: "sidebar.panellist",
+      id: PAGE_KEY,
+      order: 30,
+      label: "purge-plus",
+    }, SuitePanel)
+  );
+};

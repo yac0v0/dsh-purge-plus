@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import http from "node:http";
+import { execFile } from "node:child_process";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -220,4 +222,33 @@ export function apply(ctx, config = { autoApplyOnStart: true }) {
       if (p !== undefined) registerArmor(p);
     });
   }
+
+  // ---- 本地 HTTP 服务：供 client.js 调用 /version 和 /git-pull ----
+  const PLUGIN_ROOT = path.resolve(__dirname, "..");
+  function readOwnVersion() {
+    try {
+      return JSON.parse(readFileSync(path.join(PLUGIN_ROOT, "package.json"), "utf8")).version || "0.0.0";
+    } catch { return "0.0.0"; }
+  }
+
+  const server = http.createServer((req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/version") {
+      res.end(JSON.stringify({ ok: true, version: readOwnVersion() }));
+    } else if (req.url === "/git-pull") {
+      execFile("git", ["pull", "origin", "master"], { cwd: PLUGIN_ROOT, windowsHide: true }, (err, stdout, stderr) => {
+        if (err) {
+          res.end(JSON.stringify({ ok: false, error: String(err.message || err), stderr: stderr || "" }));
+        } else {
+          res.end(JSON.stringify({ ok: true, stdout: stdout || "", version: readOwnVersion() }));
+        }
+      });
+    } else {
+      res.statusCode = 404;
+      res.end(JSON.stringify({ ok: false, error: "not found" }));
+    }
+  });
+  server.listen(50101, "127.0.0.1");
+  ctx.effect(() => () => { server.close(); });
 }
