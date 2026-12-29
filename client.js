@@ -131,13 +131,14 @@ window.__ModuleLoader__.load({
           id: PAGE_KEY,
           order: 30,
           label: "purge-plus",
-        }, PanelIcon)
+      }, PanelIcon)
       );
     }
 
     var module = { exports: {} };
     var exports = module.exports;
     exports.apply = apply;
+    exports.inject = ["slots"];
     exports.name = "dsh-purge-plus";
     return module.exports;
   },
