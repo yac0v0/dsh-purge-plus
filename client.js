@@ -11,7 +11,6 @@ window.__ModuleLoader__.load({
     const { useState, useEffect } = React;
     const h = React.createElement;
 
-    const GITHUB_RAW = "https://raw.githubusercontent.com/yac0v0/dsh-purge-plus/master/package.json";
     const LOCAL_API = "http://127.0.0.1:50101";
 
     function parseVer(s) {
@@ -29,10 +28,9 @@ window.__ModuleLoader__.load({
 
     async function checkLatest() {
       try {
-        const res = await fetch(GITHUB_RAW, { signal: AbortSignal.timeout(8000) });
-        if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
-        const pkg = await res.json();
-        return { ok: true, latest: String(pkg.version || "") };
+        const res = await fetch(`${LOCAL_API}/latest`, { signal: AbortSignal.timeout(12000) });
+        const data = await res.json();
+        return data.ok ? { ok: true, latest: data.latest } : { ok: false, error: data.error || "检查失败" };
       } catch (e) { return { ok: false, error: String(e.message || e) }; }
     }
 

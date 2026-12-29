@@ -231,6 +231,32 @@ export function apply(ctx, config = { autoApplyOnStart: true }) {
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/version") {
       res.end(JSON.stringify({ ok: true, version: readOwnVersion() }));
+    } else if (req.url === "/latest") {
+      // 检查更新走服务端代理：浏览器直连 raw.githubusercontent.com 在国内常失败，
+      // GitHub API（api.github.com）可达时直接取 contents，失败退 jsDelivr 镜像。
+      (async () => {
+        try {
+          const api = await fetch("https://api.github.com/repos/yac0v0/dsh-purge-plus/contents/package.json?ref=master", {
+            headers: { "User-Agent": "dsh-purge-plus" },
+            signal: AbortSignal.timeout(8000),
+          });
+          if (!api.ok) throw new Error("GitHub API HTTP " + api.status);
+          const doc = await api.json();
+          const pkg = JSON.parse(Buffer.from(doc.content, "base64").toString("utf8"));
+          res.end(JSON.stringify({ ok: true, latest: String(pkg.version || "") }));
+        } catch (e) {
+          try {
+            const mirror = await fetch("https://cdn.jsdelivr.net/gh/yac0v0/dsh-purge-plus@master/package.json", {
+              signal: AbortSignal.timeout(8000),
+            });
+            if (!mirror.ok) throw new Error("mirror HTTP " + mirror.status);
+            const pkg = await mirror.json();
+            res.end(JSON.stringify({ ok: true, latest: String(pkg.version || "0.0.0"), via: "mirror" }));
+          } catch (e2) {
+            res.end(JSON.stringify({ ok: false, error: String(e2.message || e2) }));
+          }
+        }
+      })();
     } else if (req.url === "/git-pull") {
       execFile("git", ["pull", "origin", "master"], { cwd: PLUGIN_ROOT, windowsHide: true }, (err, stdout, stderr) => {
         if (err) {
@@ -245,5 +271,9 @@ export function apply(ctx, config = { autoApplyOnStart: true }) {
     }
   });
   server.listen(50101, "127.0.0.1");
+  server.on("error", (e) => {
+    if (e.code === "EADDRINUSE") console.warn("[dsh-purge-plus] 50101 被其他实例占用，本地服务跳过");
+    else console.warn("[dsh-purge-plus] 本地服务错误:", e.message);
+  });
   ctx.effect(() => () => { server.close(); });
 }
