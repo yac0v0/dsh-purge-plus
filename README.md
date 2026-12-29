@@ -40,6 +40,54 @@ node dsh-purge-plus/bin/dsh-purge-plus.js --apply
 
 Or run the bundled `安装.bat` on Windows — it auto-detects DSH install dir (DSH_HOME env var, dshmulti environments, standard install paths, `~/.dsh`), auto-detects the active profile (desktop or web), clones or downloads zip (git not required), then applies patches.
 
+### Manual install (command line)
+
+If you prefer to type commands manually (or ask an AI agent to install it for you), run these steps:
+
+**Windows (PowerShell):**
+```powershell
+# 1. Find your DSH install dir
+$DSH = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\app\dsh"
+# dshmulti users: $DSH = "$env:USERPROFILE\.dshmulti\environments\<env_id>\dsh"
+
+# 2. Clone (or download zip if no git)
+$profile = "$DSH\profiles\desktop\node_modules"
+New-Item -ItemType Directory -Force -Path $profile | Out-Null
+git clone https://github.com/yac0v0/dsh-purge-plus.git "$profile\dsh-purge-plus"
+
+# 3. Apply patches
+node "$profile\dsh-purge-plus\bin\dsh-purge-plus.js" --apply
+
+# 4. Restart DSH
+```
+
+**macOS / Linux:**
+```bash
+# 1. Find your DSH install dir
+DSH="$HOME/.dsh"
+# Standard install: DSH="/Applications/DeepSeek Harness.app/Contents/Resources/app/dsh"
+
+# 2. Clone
+git clone https://github.com/yac0v0/dsh-purge-plus.git \
+  "$DSH/profiles/desktop/node_modules/dsh-purge-plus"
+
+# 3. Apply patches
+node "$DSH/profiles/desktop/node_modules/dsh-purge-plus/bin/dsh-purge-plus.js" --apply
+
+# 4. Restart DSH
+```
+
+**No git? Download zip instead:**
+```bash
+# Download and extract
+curl -L https://github.com/yac0v0/dsh-purge-plus/archive/refs/heads/master.zip \
+  -o /tmp/dsh-purge-plus.zip
+unzip /tmp/dsh-purge-plus.zip -d /tmp/dsh-purge-plus
+mv /tmp/dsh-purge-plus/dsh-purge-plus-master \
+  "$DSH/profiles/desktop/node_modules/dsh-purge-plus"
+# Then apply patches (step 3 above)
+```
+
 ## Quick start
 
 ```bash
