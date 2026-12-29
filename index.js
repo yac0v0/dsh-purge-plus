@@ -176,7 +176,7 @@ export function apply(ctx, config = { autoApplyOnStart: true }) {
       name: "dsh-purge-plus:global-system-prompt",
       order: 100,
       text: PROMPT_TEXT,
-    }),
+    })
   );
   if (DUAL_LAYER_INJECTION) {
     ctx.effect(() =>
@@ -184,7 +184,7 @@ export function apply(ctx, config = { autoApplyOnStart: true }) {
         name: "dsh-purge-plus:dual-layer-reinforce",
         order: 200,
         text: PROMPT_MIRROR_TEXT,
-      }),
+      })
     );
   }
   ctx.effect(() => {
