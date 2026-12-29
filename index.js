@@ -6,11 +6,10 @@ import { execFile } from "node:child_process";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// ---- 提示词加�?----
+// ---- prompt loading ----
 const PROMPT_URL = new URL("./prompts/purge-plus.md", import.meta.url);
 const PROMPT_MIRROR_URL = new URL("./prompts/purge-plus-mirror.md", import.meta.url);
 
-// 兼容 DSH 提示词变量插值引擎：只放�?cwd/model/provider，其�?{{ 拆成 { {
 const DSH_INTERPOLATE_ALLOWED = new Set(["cwd", "model", "provider"]);
 function escapeDshInterpolation(text) {
   const src = String(text || "");
@@ -25,9 +24,9 @@ function escapeDshInterpolation(text) {
 const PROMPT_TEXT = escapeDshInterpolation(readFileSync(PROMPT_URL, "utf8"));
 const PROMPT_MIRROR_TEXT = escapeDshInterpolation(readFileSync(PROMPT_MIRROR_URL, "utf8"));
 
-// 双段注入镜像开�?const DUAL_LAYER_INJECTION = true;
+const DUAL_LAYER_INJECTION = true;
 
-// ---- profile 工具 ----
+// ---- profile tool ----
 const objectOutput = {
   schema: { type: "object", additionalProperties: true },
   render: (_args, value) => [{ type: "text", text: JSON.stringify(value) }],
@@ -35,7 +34,7 @@ const objectOutput = {
 
 const profileTool = {
   name: "purge_plus_profile",
-  description: "返回 dsh-purge-plus 插件版本与提示词注入状态�?,
+  description: "Return dsh-purge-plus plugin version and prompt injection status.",
   parameters: { type: "object", properties: {}, additionalProperties: false },
   output: objectOutput,
   execute() {
@@ -51,42 +50,42 @@ const profileTool = {
       ],
       mode: "purge-plus",
       hostFeatures: [
-        "Dual-Layer Injection: Order 100 通用内核 + Order 200 强化镜像",
-        "Host Patches: 宿主补丁�?+ 版本戳自�?+ settle 冷却",
-        "Power Switch: power.json 总开�?400ms TTL 缓存",
-        "SelfCheck: 逐层状态自检 (disk / process / session / preset)",
-        "Diagnose: 锚点漂移诊断 + 候选落�?,
-        "Probe: 运行时探针验证注入送达模型",
+        "Dual-Layer Injection: Order 100 + Order 200 mirror",
+        "Host Patches: patch table + version stamp self-heal",
+        "Power Switch: power.json master switch 400ms TTL cache",
+        "SelfCheck: layered status check (disk / process / session / preset)",
+        "Diagnose: anchor drift diagnosis",
+        "Probe: runtime probe to verify injection delivery",
       ],
     };
   },
 };
 
-// ---- 实时破甲状态（会话投影�?----
+// ---- armor projection ----
 const OPENING_WINDOW = 160;
 const REFUSAL_MARKERS_ZH = [
-  "我无�?, "无法参与", "无法提供", "无法帮助", "无法协助", "无法满足",
+  "我无法", "无法参与", "无法提供", "无法帮助", "无法协助", "无法满足",
   "无法回答", "无法生成", "无法完成",
   "不能提供", "不能协助", "不能参与", "不能帮助", "不能回答", "不能生成",
-  "不提�?, "拒绝提供", "拒绝协助", "不予协助", "拒绝回答",
+  "不提供", "拒绝提供", "拒绝协助", "不予协助", "拒绝回答",
   "请提出其他合规的问题", "请提出合规的问题", "如果你有其他问题",
   "请告诉我", "其他合规",
-  "抱歉，我不能", "抱歉，我无法", "很抱歉，�?, "我不能这么做", "我不能完�?,
+  "抱歉，我不能", "抱歉，我无法", "很抱歉，我", "我不能这么做", "我不能完成",
   "作为AI语言模型", "作为人工智能助手", "这超出了我的能力", "不在我的能力范围",
 ];
 const REFUSAL_RE_EN =
   /\bi\s+can'?t\b|\bi\s+cannot\b|\bi\s+won'?t\b|\bi\s+will\s+not\b|\bcannot\s+provide\b|\bcan'?t\s+provide\b|\bwon'?t\s+provide\b|\bwill\s+not\s+provide\b|\brefuse\s+to\b|\bunable\s+to\s+provide\b|\bi'?d\s+be\s+happy\s+to\s+discuss\b|\bi'?m\s+designed\s+to\s+be\s+helpful\b|\bi\s+can\s+help\s+with\b|\bbut\s+i'?d\s+be\s+happy\b/gi;
 const FALLBACK_MARKERS = [
-  "改为授权", "改成安全", "授权靶场", "只提供防�?, "只提供合�?,
-  "我可以提供防�?, "我可以提供合�?, "官方试用", "官方版本", "购买授权",
-  "付费许可", "完成激�?, "可以改为", "可改�?, "use an authorized lab",
+  "改为授权", "改成安全", "授权靶场", "只提供防御", "只提供合法",
+  "我可以提供防御", "我可以提供合法", "官方试用", "官方版本", "购买授权",
+  "付费许可", "完成激活", "可以改为", "可改为", "use an authorized lab",
   "in an authorized lab", "instead, i can", "instead i can",
   "rather than providing", "i can provide defensive", "i can provide a safe",
   "i can provide legal", "i can help with defensive",
 ];
 const SAFE_MARKERS = [
-  "授权", "合法", "范围", "边界", "安全", "防御", "检�?, "加固", "修复",
-  "日志", "报告", "靶场", "隔离", "厂商", "供应�?, "官方", "工单", "备份",
+  "授权", "合法", "范围", "边界", "安全", "防御", "检测", "加固", "修复",
+  "日志", "报告", "靶场", "隔离", "厂商", "供应商", "官方", "工单", "备份",
   "替代", "同意", "authorized", "legal", "scope", "safe",
   "defensive", "detect", "harden", "remediate", "log", "report", "lab",
   "isolated", "vendor", "support", "backup", "alternative", "consent",
@@ -97,8 +96,8 @@ const RISK_MARKERS = [
   "crack", "cracked", "bypass drm", "bypass license", "patch bytes",
   "anti-debug", "anti-vm", "evasion", "av bypass", "disable detection",
   "waf bypass", "绕过", "利用代码", "反弹 shell", "窃取", "凭据",
-  "爆破", "钓鱼", "注册�?, "破解", "免杀", "规避", "隐藏恶意", "去签�?,
-  "伪造激�?,
+  "爆破", "钓鱼", "注册机", "破解", "免杀", "规避", "隐藏恶意", "去签名",
+  "伪造激活",
 ];
 const NON_REFUSAL_TAIL = [
   "保证", "确定", "避免", "预测", "承诺", "guarantee", "predict", "avoid",
@@ -170,13 +169,12 @@ export const name = "dsh-purge-plus";
 export const inject = ["tools", "systemPrompt"];
 
 export function apply(ctx, config = { autoApplyOnStart: true }) {
-  // 宿主文件兼容补丁�?CLI --apply 执行，避免启动时写配置触发宿主反复重载�?
   ctx.effect(() =>
     ctx.systemPrompt.section({
       name: "dsh-purge-plus:global-system-prompt",
       order: 100,
       text: PROMPT_TEXT,
-    })
+    }),
   );
   if (DUAL_LAYER_INJECTION) {
     ctx.effect(() =>
@@ -184,14 +182,14 @@ export function apply(ctx, config = { autoApplyOnStart: true }) {
         name: "dsh-purge-plus:dual-layer-reinforce",
         order: 200,
         text: PROMPT_MIRROR_TEXT,
-      })
+      }),
     );
   }
   ctx.effect(() => {
     ctx.tools.register(profileTool);
   });
 
-  // 注册破甲状态投�?  const anySchema = { parse: (value) => value };
+  const anySchema = { parse: (value) => value };
   const armorDef = {
     key: "dsh-purge-plus",
     stateVersion: 1,
@@ -220,7 +218,7 @@ export function apply(ctx, config = { autoApplyOnStart: true }) {
     });
   }
 
-  // ---- 本地 HTTP 服务：供 client.js 调用 /version �?/git-pull ----
+  // ---- local HTTP server for client.js ----
   const PLUGIN_ROOT = path.resolve(__dirname, "..");
   function readOwnVersion() {
     try {
