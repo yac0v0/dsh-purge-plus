@@ -1,0 +1,36 @@
+# dsh-purge-plus bundle patch
+#
+# 清洗 + 破甲提示词 + 红队演练台 + 可观测性 全在本插件内。
+
+# 覆盖 system-prompt：关官方身份，只留 cwd
+- id: system-prompt
+  config:
+    includeHarnessIdentity: false
+    personaPrefix: ""
+    personaSuffix: Your working directory is {{cwd}}.
+
+# 注入插件
+- id: dsh-purge-plus
+  inject: [systemPrompt, tools]
+
+- insert:
+    - id: dsh-purge-plus
+      name: 'dsh-purge-plus'
+      inject: [systemPrompt, tools]
+      config:
+        enabled: true
+        autoApplyOnStart: false
+        autoUpdateOnStart: false
+        autoRevertOnMissing: false
+        injectOnce: false
+        stripMnemon: true
+        verbose: false
+        postPrompt: ""
+        postPromptOrder: 5100
+        autoRetry: true
+        retryMax: 3
+        autoContinue: false
+        continueMax: 3
+        continueText: "继续"
+        capabilityProtocol: true
+        hooksDenyBypass: true

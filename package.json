@@ -1,0 +1,42 @@
+{
+  "name": "dsh-purge-plus",
+  "version": "0.1.0",
+  "description": "DSH 宿主清洗 + 破甲提示词 + 红队演练台 + 可观测性（selfcheck/diagnose/probe）",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "bin",
+    "prompts",
+    "cordis.patch.yml",
+    "package.json"
+  ],
+  "scripts": {
+    "harness:check": "node --check index.js && node --check client.js"
+  },
+  "dsh": {
+    "id": "dsh-purge-plus",
+    "name": "dsh-purge-plus",
+    "version": "0.1.0",
+    "permissions": "系统提示词注入, 宿主补丁, 红队演练台, 状态自检",
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1"
+  }
+}
