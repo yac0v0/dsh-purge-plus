@@ -39,6 +39,11 @@ async function callLocalApi(path) {
 
 const PAGE_KEY = "dsh-purge-plus";
 
+/** 侧栏条目图标（0.4 起 panellist 注册的是图标组件）。 */
+function PanelIcon() {
+  return h("span", { style: { fontSize: "15px", lineHeight: 1, fontWeight: 700 } }, "P+");
+}
+
 function SuitePanel() {
   const [version, setVersion] = useState("");
   const [status, setStatus] = useState("加载中...");
@@ -106,12 +111,20 @@ function SuitePanel() {
 }
 
 export const apply = (ctx) => {
+  // 0.4 架构：面板内容注册到 main keyed slot（key 与侧栏条目 id 一致），
+  // sidebar.panellist 只注册图标条目。
+  ctx.slots.inject("main", () =>
+    ctx.slots.register({
+      name: "main",
+      key: PAGE_KEY,
+    }, SuitePanel)
+  );
   ctx.slots.inject("sidebar.panellist", () =>
     ctx.slots.register({
       name: "sidebar.panellist",
       id: PAGE_KEY,
       order: 30,
       label: "purge-plus",
-    }, SuitePanel)
+    }, PanelIcon)
   );
 };

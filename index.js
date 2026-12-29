@@ -40,7 +40,7 @@ const profileTool = {
   execute() {
     return {
       plugin: "dsh-purge-plus",
-      pluginVersion: "0.1.1",
+      pluginVersion: readOwnVersion(),
       pluginDisplayName: "dsh-purge-plus",
       name: "dsh-purge-plus",
       displayName: "dsh-purge-plus",
@@ -219,7 +219,7 @@ export function apply(ctx, config = { autoApplyOnStart: true }) {
   }
 
   // ---- local HTTP server for client.js ----
-  const PLUGIN_ROOT = path.resolve(__dirname, "..");
+  const PLUGIN_ROOT = __dirname;
   function readOwnVersion() {
     try {
       return JSON.parse(readFileSync(path.join(PLUGIN_ROOT, "package.json"), "utf8")).version || "0.0.0";
