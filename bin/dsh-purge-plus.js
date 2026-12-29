@@ -89,7 +89,7 @@ async function main() {
     console.log(`\n完成。重启 dsh 生效。`);
   } else if (mode === "--revert") {
     if (state.ai_base) {
-      const { reverted, errors } = await core.revertAll(state.ai_base);
+      const { reverted, errors } = await core.revertAll(core.findAiBases());
       for (const p of reverted) console.log(`  ✓ 已还原 ${p}`);
       for (const [p, e] of errors) console.log(`  ⚠ 还原失败 ${p}: ${e}`);
       if (reverted.length === 0) console.log("  - 没有补丁备份可还原");
