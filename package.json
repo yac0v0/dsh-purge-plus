@@ -1,6 +1,6 @@
 {
   "name": "dsh-purge-plus",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DSH 宿主清洗 + 破甲提示词 + 红队演练台 + 可观测性（selfcheck/diagnose/probe）",
   "license": "MIT",
   "type": "module",
@@ -26,7 +26,7 @@
   "dsh": {
     "id": "dsh-purge-plus",
     "name": "dsh-purge-plus",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "permissions": "系统提示词注入, 宿主补丁, 红队演练台, 状态自检",
     "bundle": {
       "patch": "./cordis.patch.yml"
