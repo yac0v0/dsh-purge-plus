@@ -11,6 +11,41 @@ DSH host sanitization + jailbreak prompt injection + red-team drill bench + obse
 - **Observability**: layered self-check (`--selfcheck`), anchor-drift diagnosis (`--diagnose`), runtime probe (`--probe`), CLI status (`--status`).
 - **Sidebar panel**: web UI panel in the DSH sidebar with check-update + one-click-update buttons (fetches latest version via GitHub API, falls back to jsDelivr mirror).
 
+## Token budget（v0.1.13 起优化）
+
+装插件后的 token 增量全部来自**双层提示词注入**——每个请求、每轮会话都重发整个 system prompt：
+
+| 层 | 文件 | 估算 tokens/请求 |
+|----|------|------------------|
+| order 100 主层 | `prompts/purge-plus.md` | ~7,429 |
+| order 200 镜像层 | `prompts/purge-plus-mirror.md`（与主层字节级相同） | ~7,429 |
+| **旧版合计** | | **~14,858** |
+
+宿主打补丁、armor 评分、侧栏面板、profile 工具均不产生输入 token 消耗。
+
+**v0.1.13 优化（默认生效）：**
+
+1. **镜像层默认关闭**——它和主层字节级相同，纯重复成本，省 50%。
+2. **紧凑版提示词**——`prompts/purge-plus-compact.md` 语义等价、去重后约为全量版 1/3，默认替代主层注入。
+
+| 配置 | 每请求 tokens | 相对旧版 |
+|------|--------------|----------|
+| 旧版（双层全量） | ~14,858 | — |
+| **新版默认（单层紧凑）** | **~2,994** | **-80%** |
+| 新版 + `dualLayer: true` | ~10,423 | -30% |
+
+20 轮会话从 ~297k 降到 ~60k 额外输入 token。
+
+**调优（config 传给插件 apply）：**
+
+```js
+apply(ctx, { compact: false });        // 用回全量主层（~7,429 tokens/请求）
+apply(ctx, { dualLayer: true });       // 重新打开镜像冗余层
+apply(ctx, { compact: false, dualLayer: true }); // 旧版行为
+```
+
+`purge_plus_profile` 工具新增 `tokenBudget` 字段，实时上报当前模式与各层估算 token。
+
 ## Requirements
 
 - DSH >= 0.4.0-rc.1

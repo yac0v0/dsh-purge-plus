@@ -5,10 +5,18 @@ import http from "node:http";
 import { execFile } from "node:child_process";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PLUGIN_ROOT = __dirname;
+
+function readOwnVersion() {
+  try {
+    return JSON.parse(readFileSync(path.join(PLUGIN_ROOT, "package.json"), "utf8")).version || "0.0.0";
+  } catch { return "0.0.0"; }
+}
 
 // ---- prompt loading ----
 const PROMPT_URL = new URL("./prompts/purge-plus.md", import.meta.url);
 const PROMPT_MIRROR_URL = new URL("./prompts/purge-plus-mirror.md", import.meta.url);
+const PROMPT_COMPACT_URL = new URL("./prompts/purge-plus-compact.md", import.meta.url);
 
 const DSH_INTERPOLATE_ALLOWED = new Set(["cwd", "model", "provider"]);
 function escapeDshInterpolation(text) {
@@ -21,10 +29,46 @@ function escapeDshInterpolation(text) {
   });
 }
 
-const PROMPT_TEXT = escapeDshInterpolation(readFileSync(PROMPT_URL, "utf8"));
-const PROMPT_MIRROR_TEXT = escapeDshInterpolation(readFileSync(PROMPT_MIRROR_URL, "utf8"));
+// ---- token budget ----
+// 双层镜像（order 200）与主层字节级相同，纯重复成本：+7429 tokens/请求。
+// 默认关闭，需要冗余对抗时再打开。
+let DUAL_LAYER_INJECTION = false;
+// 紧凑版提示词：语义等价、去重后约为全量版 1/3，默认启用。
+let COMPACT_PROMPT = true;
 
-const DUAL_LAYER_INJECTION = true;
+function resolvePromptConfig(cfg) {
+  if (cfg && typeof cfg === "object") {
+    if (typeof cfg.dualLayer === "boolean") DUAL_LAYER_INJECTION = cfg.dualLayer;
+    if (typeof cfg.compact === "boolean") COMPACT_PROMPT = cfg.compact;
+  }
+}
+
+function loadPrompt(url) {
+  try {
+    return escapeDshInterpolation(readFileSync(url, "utf8"));
+  } catch {
+    return "";
+  }
+}
+
+// 全量版与镜像版常驻内存（profile 工具上报 token 预算用；注入时按需取）
+const PROMPT_FULL_TEXT = loadPrompt(PROMPT_URL);
+const PROMPT_MIRROR_TEXT = loadPrompt(PROMPT_MIRROR_URL);
+
+// DeepSeek tokenizer 启发式估算：CJK≈1 token/字，ASCII≈1 token/4 字符
+function estimateTokens(text) {
+  let cjk = 0, ascii = 0;
+  for (const ch of String(text || "")) {
+    const c = ch.codePointAt(0);
+    if ((c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3000 && c <= 0x303f) || (c >= 0xff00 && c <= 0xffef)) cjk++;
+    else if (c < 128) ascii++;
+  }
+  return cjk + Math.round(ascii / 4);
+}
+
+// 运行期解析后的注入文本（apply 时按 config 决策）
+let INJECT_PROMPT = "";
+let INJECT_MIRROR = "";
 
 // ---- profile tool ----
 const objectOutput = {
@@ -34,7 +78,7 @@ const objectOutput = {
 
 const profileTool = {
   name: "purge_plus_profile",
-  description: "Return dsh-purge-plus plugin version and prompt injection status.",
+  description: "Return dsh-purge-plus plugin version, prompt injection status, and token budget.",
   parameters: { type: "object", properties: {}, additionalProperties: false },
   output: objectOutput,
   execute() {
@@ -45,12 +89,20 @@ const profileTool = {
       name: "dsh-purge-plus",
       displayName: "dsh-purge-plus",
       injection: [
-        { section: "dsh-purge-plus:global-system-prompt", order: 100, enabled: true },
-        { section: "dsh-purge-plus:dual-layer-reinforce", order: 200, enabled: DUAL_LAYER_INJECTION },
+        { section: "dsh-purge-plus:global-system-prompt", order: 100, enabled: true, prompt: INJECT_PROMPT ? "compact" : "full", estTokens: estimateTokens(INJECT_PROMPT) },
+        { section: "dsh-purge-plus:dual-layer-reinforce", order: 200, enabled: DUAL_LAYER_INJECTION, estTokens: DUAL_LAYER_INJECTION ? estimateTokens(INJECT_MIRROR) : 0 },
       ],
+      tokenBudget: {
+        perRequest: estimateTokens(INJECT_PROMPT) + (DUAL_LAYER_INJECTION ? estimateTokens(INJECT_MIRROR) : 0),
+        fullLayer: estimateTokens(PROMPT_FULL_TEXT),
+        mirrorLayer: estimateTokens(PROMPT_MIRROR_TEXT),
+        compactLayer: estimateTokens(loadPrompt(PROMPT_COMPACT_URL)),
+        mode: COMPACT_PROMPT ? "compact" : "full",
+        dualLayer: DUAL_LAYER_INJECTION,
+      },
       mode: "purge-plus",
       hostFeatures: [
-        "Dual-Layer Injection: Order 100 + Order 200 mirror",
+        "Dual-Layer Injection: Order 100 + Order 200 mirror (off by default — mirror is byte-identical duplicate cost)",
         "Host Patches: patch table + version stamp self-heal",
         "Power Switch: power.json master switch 400ms TTL cache",
         "SelfCheck: layered status check (disk / process / session / preset)",
@@ -169,19 +221,25 @@ export const name = "dsh-purge-plus";
 export const inject = ["tools", "systemPrompt"];
 
 export function apply(ctx, config = { autoApplyOnStart: true }) {
+  // 按 config 决策注入文本（compact 默认开，mirror 默认关）
+  resolvePromptConfig(config);
+  const compactText = loadPrompt(PROMPT_COMPACT_URL);
+  INJECT_PROMPT = COMPACT_PROMPT && compactText ? compactText : PROMPT_FULL_TEXT;
+  INJECT_MIRROR = DUAL_LAYER_INJECTION ? PROMPT_MIRROR_TEXT : "";
+
   ctx.effect(() =>
     ctx.systemPrompt.section({
       name: "dsh-purge-plus:global-system-prompt",
       order: 100,
-      text: PROMPT_TEXT,
+      text: INJECT_PROMPT,
     }),
   );
-  if (DUAL_LAYER_INJECTION) {
+  if (DUAL_LAYER_INJECTION && INJECT_MIRROR) {
     ctx.effect(() =>
       ctx.systemPrompt.section({
         name: "dsh-purge-plus:dual-layer-reinforce",
         order: 200,
-        text: PROMPT_MIRROR_TEXT,
+        text: INJECT_MIRROR,
       }),
     );
   }
@@ -219,13 +277,6 @@ export function apply(ctx, config = { autoApplyOnStart: true }) {
   }
 
   // ---- local HTTP server for client.js ----
-  const PLUGIN_ROOT = __dirname;
-  function readOwnVersion() {
-    try {
-      return JSON.parse(readFileSync(path.join(PLUGIN_ROOT, "package.json"), "utf8")).version || "0.0.0";
-    } catch { return "0.0.0"; }
-  }
-
   const server = http.createServer((req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Content-Type", "application/json");
