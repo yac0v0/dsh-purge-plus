@@ -34,3 +34,6 @@
         continueText: "继续"
         capabilityProtocol: true
         hooksDenyBypass: true
+        # token 优化（v0.1.13）：默认紧凑单层，~2994 tokens/请求
+        compact: true          # false = 用回全量主层（~7429 tokens/请求）
+        dualLayer: false       # true = 恢复镜像冗余层（+7429 tokens/请求，旧版行为）
